@@ -1,34 +1,25 @@
 import os
 import json
-from llama_parse import LlamaParse
-from llama_index.llms.groq import Groq
-from aiohttp import ClientSession
-from llama_index.llms.deepinfra import DeepInfraLLM
-import openai
-import random
-import asyncio
+from utils.llm_client import create_structured_chat_completion
+from utils.alpha_store import record_generated_alpha
 
-# Initialize LlamaParse and Groq
-GroqAPIKeys = os.environ["DEEPINFRA_API_KEYS"].split(",")
-
-llms = [
-    openai.OpenAI(
-        base_url="https://api.deepinfra.com/v1/openai",
-        api_key=k,
-    )
-    for k in GroqAPIKeys
-]
 
 # Assuming the initialization of LlamaParse, Groq, and LLMs is done similarly as in distill_alphas.py
 
 
+def load_dataset_knowledge_base():
+    knowledge_base_path = os.path.join("knowledge_base", "dataset_families.json")
+    if os.path.exists(knowledge_base_path):
+        with open(knowledge_base_path, "r", encoding="utf-8") as file:
+            return json.load(file)
+
+    fallback_path = os.path.join("utils", "BrainKnowledgebaseSyntax", "datasets_usa.md")
+    with open(fallback_path, "r", encoding="utf-8", errors="ignore") as file:
+        return {"fallback_markdown": file.read()}
+
+
 def generate_dataset_prompt(alphas, max_tokens=50000):
-    if alphas[0]["region"] == "CHN":
-        dataset = "utils\\BrainKnowledgebaseSyntax\\datasets_chn.md"
-    else:
-        dataset = "utils\\BrainKnowledgebaseSyntax\\datasets_usa.md"
-    with open(dataset, "r") as f:
-        table = f.read()
+    table = json.dumps(load_dataset_knowledge_base(), indent=2, ensure_ascii=False)
 
     truncated_alphas = truncate_alphas(
         [alpha["description"] for alpha in alphas], max_tokens - 1000
@@ -38,10 +29,10 @@ def generate_dataset_prompt(alphas, max_tokens=50000):
     You are an AI assistant tasked with analyzing a trading strategy and providing ONLY a JSON list of datasets from a predefined list that are relevant to the strategy. Your task is to thoroughly review the strategy provided below, delineated by [ALPHA]:
 
     [ALPHA]
-    {truncated_alphas[0]}
+    {truncated_alphas}
     [ALPHA]
 
-    Here is the predefined list of datasets you can choose from:
+    Here is the structured dataset knowledge base you can choose from:
     {table}
 
     Please provide your analysis in a clear and structured manner, as ONLY a JSON list (in the format {'{"field": "field", "description": "description", "dataset": "dataset"}'}, in the following way ONLY:
@@ -106,12 +97,7 @@ def generate_code_prompt(alphas, max_tokens=50000):
     ) as f:
         syntax = f.read()
 
-    if alphas[0]["region"] == "CHN":
-        dataset = os.path.join("utils", "BrainKnowledgebaseSyntax", "datasets_chn.md")
-    else:
-        dataset = os.path.join("utils", "BrainKnowledgebaseSyntax", "datasets_usa.md")
-    with open(dataset, "r") as f:
-        table = f.read()
+    table = json.dumps(load_dataset_knowledge_base(), indent=2, ensure_ascii=False)
 
     prompt = f"""
     You are an AI assistant tasked with analyzing a trading strategy and providing ONLY a JSON object with the code to the alpha in WorldQuant Fast Expression Language. Your task is to thoroughly review the strategies provided below, delineated by [ALPHA]:
@@ -120,7 +106,7 @@ def generate_code_prompt(alphas, max_tokens=50000):
     {alphas[0]}
     [ALPHA]
 
-    IMPORTANT: Here are the exhaustive list of datasets you are allowed to use, along with coverage (higher is better) and the number of people using it in their alphas:
+    IMPORTANT: Here is the structured dataset knowledge base you are allowed to use:
     {table}
 
     Here is an overview of the operators of the language you have to use:
@@ -140,27 +126,22 @@ def create_code_from_alphas(alphas):
     appended_alphas = []
     for alpha in alphas:
         prompt = generate_code_prompt([alpha])
-        res = random.choice(llms).chat.completions.create(
+        datasets = create_structured_chat_completion(
             messages=[{"role": "user", "content": prompt}],
-            model="mistralai/Mixtral-8x22B-Instruct-v0.1",
+            expected="object",
             response_format={"type": "json_object"},
             tool_choice="auto",
             temperature=0.13,
             max_tokens=1000,
         )
-        json_text = res.choices[0].message.content
-        substring = json_text[json_text.find("{") : json_text.rfind("}") + 1]
-        if substring == "":
-            print("Code not generated")
-            continue
         print("Code Generated")
-        print(substring)
-        try:
-            datasets = json.loads(substring, strict=False)
-        except:
+        print(datasets)
+        if not isinstance(datasets, dict) or "code" not in datasets:
             print("Error in JSON")
             continue
         alphak = alpha
         alphak["code"] = datasets["code"]
         appended_alphas.append(alphak)
+        source_path = alpha.get("source_path") or alpha.get("trading_strategy") or "unknown"
+        record_generated_alpha(source_path, alphak, "code_from_alpha")
     return appended_alphas

@@ -2,6 +2,7 @@ import json
 import os
 
 import requests
+from utils.alpha_store import record_submission_result
 
 def simsend():
     with open("alphas.jsonl", "r", errors="ignore", encoding='cp1252') as file:
@@ -54,7 +55,16 @@ def simsend():
     try:
         a = requests.post('http://localhost:8000/add_alphas', json=newalphas)
         print(json.dumps(newalphas))
-        print(a.json())
+        try:
+            print(a.json())
+        except Exception:
+            print(a.text)
+        record_submission_result(
+            source_path="alphas.jsonl",
+            payload=newalphas,
+            response_status=a.status_code,
+            response_body=a.text,
+        )
         if not os.path.exists("done_alphas.jsonl"):
             with open("done_alphas.jsonl", "w") as file:
                 file.write("\n".join([str(alp).replace("'",'"') for alp in alphas]))
@@ -67,7 +77,12 @@ def simsend():
         print("Sent to simulator")
 
     except Exception as e:
-        print("fuck")
+        record_submission_result(
+            source_path="alphas.jsonl",
+            payload=newalphas,
+            response_status=None,
+            response_body=str(e),
+        )
         print(e)
 
 if __name__=="__main__":

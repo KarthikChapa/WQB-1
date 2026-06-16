@@ -3,21 +3,33 @@ import asyncio
 import json
 import pickle
 import random
+from pickle import UnpicklingError
 from llama_parse import LlamaParse
 from aiohttp import ClientSession
 from utils.distill_alphas import create_alphas_from_paper
 from utils.program_alphas import create_code_from_alphas, find_datasets_from_alphas
 from utils.split_alphas import split_alphas_region, split_alphas_neut
+from utils.alpha_store import record_generated_alpha
+from pypdf import PdfReader
 import nest_asyncio
 
 nest_asyncio.apply()
 
 # Initialize LlamaParse and Groq
-LlamaParseAPIKeys = os.environ["LLAMA_PARSE_API_KEYS"].split(",")
+LlamaParseAPIKeys = [key.strip() for key in os.environ.get("LLAMA_PARSE_API_KEYS", "").split(",") if key.strip()]
 
 llama_parsers = [
     LlamaParse(api_key=k, result_type="markdown") for k in LlamaParseAPIKeys
 ]
+
+
+def load_pdf_content(pdf_path):
+    if llama_parsers:
+        return random.choice(llama_parsers).load_data(pdf_path)
+
+    reader = PdfReader(pdf_path)
+    text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    return [{"text": text}]
 
 
 async def process_pdf(pdf_path, session):
@@ -31,12 +43,18 @@ async def process_pdf(pdf_path, session):
 
     # Check if pdf was processed
     if os.path.exists(pdf_path.replace(".pdf", ".pkl").replace(".PDF", ".pkl")):
-        with open(pdf_path.replace(".pdf", ".pkl").replace(".PDF", ".pkl"), "rb") as f:
-            content = pickle.load(f)
-            print("Found parsed pdf")
+        try:
+            with open(pdf_path.replace(".pdf", ".pkl").replace(".PDF", ".pkl"), "rb") as f:
+                content = pickle.load(f)
+                print("Found parsed pdf")
+        except (EOFError, UnpicklingError, AttributeError, ModuleNotFoundError, ValueError):
+            content = load_pdf_content(pdf_path)
+            with open(pdf_path.replace(".pdf", ".pkl").replace(".PDF", ".pkl"), "wb") as f:
+                print("Reparsed pdf after cache corruption")
+                pickle.dump(content, f)
     else:
         # Parse PDF
-        content = random.choice(llama_parsers).load_data(pdf_path)
+        content = load_pdf_content(pdf_path)
         if os.path.exists(pdf_path.replace(".pdf", ".txt").replace(".PDF", ".txt")):
             with open(
                 pdf_path.replace(".pdf", ".txt").replace(".PDF", ".txt"),
@@ -86,6 +104,9 @@ async def process_pdf(pdf_path, session):
         alphas = split_alphas_neut(alphas)
         with open(base_name + ".alphas.json", "w") as f:
             json.dump(alphas, f)
+
+    for alpha in alphas:
+        record_generated_alpha(pdf_path, alpha, "final_alpha")
 
     return alphas
 

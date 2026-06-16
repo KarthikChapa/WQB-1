@@ -46,25 +46,35 @@ git clone https://github.com/jdhruv1503/Brainiac.git
 # Navigate to the project directory
 cd brainiac
 
+# Create and activate the virtual environment
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+
 # Install dependencies
 pip install -r requirements.txt
 ```
+
+If you are using Command Prompt instead of PowerShell, activate the environment with `venv\Scripts\activate.bat`.
 
 After this, add your WorldQuant BRAIN credentials as in the format in `example.json` in the `Simulation/creds` folder, in multiple `json` files.
 
 ### 🔑 API Keys
 
-Brainiac requires API keys from LlamaParse and DeepInfra to function properly. Follow these steps to set up the necessary API keys:
+Brainiac requires API keys from LlamaParse and a model provider. Follow these steps to set up the necessary API keys:
 
-- Obtain API keys from LlamaParse and DeepInfra.
+- Obtain API keys from LlamaParse and OpenRouter.
 - Set the `LLAMA_PARSE_API_KEYS` environment variable to a comma-separated list of your LlamaParse API keys.
-- Set the `DEEPINFRA_API_KEYS` environment variable to a comma-separated list of your DeepInfra API keys.
+- Set the `OPENROUTER_API_KEY` environment variable to your OpenRouter key.
+- Optionally set `OPENROUTER_MODEL` to override the default free model.
+- Optionally set `OPENROUTER_MODELS` to a comma-separated priority list of free models.
+- The project defaults to OpenRouter’s strongest currently available free options in this order: `nvidia/nemotron-3-ultra-550b-a55b:free`, `openai/gpt-oss-120b:free`, `qwen/qwen3-next-80b-a3b-instruct:free`, `meta-llama/llama-3.3-70b-instruct:free`, `google/gemma-4-31b-it:free`, `qwen/qwen3-coder:free`, `openai/gpt-oss-20b:free`, and `meta-llama/llama-3.2-3b-instruct:free`.
   
 For example:
 
 ```bash
 export LLAMA_PARSE_API_KEYS="your_llamaparse_key1,your_llamaparse_key2"
-export DEEPINFRA_API_KEYS="your_deepinfra_key1,your_deepinfra_key2
+export OPENROUTER_API_KEY="your_openrouter_key"
+export OPENROUTER_MODEL="nvidia/nemotron-3-ultra-550b-a55b:free"
 ```
 
 ### 🎯 Usage
@@ -72,10 +82,26 @@ export DEEPINFRA_API_KEYS="your_deepinfra_key1,your_deepinfra_key2
 ```
 # Run the simulation API
 cd Simulation
-python3 main.py
+python main.py
 ```
 
-Now that this is running in the background, dump all your research PDFs into the `AlphaGenerator/ResearchPDFs` folder. Dump all text strategies into the `AlphaGenerator/Strategies` folder. Then, run `python3 watchdog.py`. This will look for changes in these 2 folders, when a new source is detected, will create alphas and send them to be backtested to the running simulation API.
+Now that this is running in the background, dump all your research PDFs into the `AlphaGenerator/ResearchPDFs` folder. Dump all text strategies into the `AlphaGenerator/Strategies` folder. Then, run `python watchdog.py`. This will look for changes in these 2 folders, when a new source is detected, will create alphas and send them to be backtested to the running simulation API.
+
+On Windows PowerShell, run `python watchdog.py` from the `AlphaGenerator` directory after activating the virtual environment.
+
+## Project Structure
+
+The root workspace now includes shared folders for future alpha research and tracking:
+
+- `data`
+- `ideas`
+- `generated_alphas`
+- `submission_results`
+- `knowledge_base`
+- `agents`
+- `db`
+
+The structured dataset metadata lives in `knowledge_base/dataset_families.json`, and the lightweight SQLite store is written to `db/alpha_store.sqlite3`.
 
 ### 📊 Results
 

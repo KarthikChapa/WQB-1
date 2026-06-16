@@ -1,26 +1,9 @@
 import os
-import asyncio
-import pickle
-import random
-from llama_parse import LlamaParse
-from llama_index.llms.groq import Groq
-from aiohttp import ClientSession
-from llama_index.llms.deepinfra import DeepInfraLLM
-import openai
 import json
+from utils.llm_client import create_structured_chat_completion
 
 
-# Initialize LlamaParse and Groq
-GroqAPIKeys = os.environ["DEEPINFRA_API_KEYS"].split(",")
-
-llms = [
-    openai.OpenAI(
-        base_url="https://api.deepinfra.com/v1/openai",
-        api_key=k,
-    )
-    for k in GroqAPIKeys
-]
-map = {
+NEUTRALIZATION_MAP = {
     "fundamental": ["industry"],
     "analyst": ["industry"],
     "model": ["industry", "subindustry", "sector", "market"],
@@ -45,7 +28,7 @@ Your task is to thoroughly review the alpha given deliated by [ALPHA]:
 [ALPHA]
 
 You need to categorize it into one of the following categories, in the format {'{"category": "<category>"}'}:
-{map.keys()}
+{NEUTRALIZATION_MAP.keys()}
 
 Please write the JSON object ONLY below:
 """
@@ -87,21 +70,20 @@ def split_alphas_neut(alphas):
     appended_alphas = []
     for alpha in alphas:
         prompt = generate_neutralization_prompt([alpha])
-        res = random.choice(llms).chat.completions.create(
+        datasets = create_structured_chat_completion(
             messages=[{"role": "user", "content": prompt}],
-            model="mistralai/Mistral-7B-Instruct-v0.3",
+            expected="object",
             response_format={"type": "json_object"},
             tool_choice="auto",
             temperature=0.2,
             max_tokens=1000,
         )
-        json_text = res.choices[0].message.content
-        substring = json_text[json_text.find("{") : json_text.rfind("}") + 1]
-        datasets = json.loads(substring, strict=False)
         print("Neutralizations classified")
-        print(substring)
+        print(datasets)
+        if not isinstance(datasets, dict) or "category" not in datasets:
+            continue
         alphak = alpha
-        alphak["neutralizations"] = map[datasets["category"]]
+        alphak["neutralizations"] = NEUTRALIZATION_MAP[datasets["category"]]
         appended_alphas.append(alphak)
     return appended_alphas
 

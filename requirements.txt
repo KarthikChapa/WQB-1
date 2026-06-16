@@ -2,6 +2,13 @@ fastapi
 uvicorn
 requests
 sqlalchemy
+openai
+pandas
+numpy
+langchain
+langgraph
+python-dotenv
+jupyter
 llama_parse
 asyncio
 nest_asyncio

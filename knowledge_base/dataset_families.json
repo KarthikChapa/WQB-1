@@ -1,0 +1,70 @@
+{
+  "families": [
+    {
+      "family": "options",
+      "examples": [
+        {
+          "dataset": "implied_volatility_call_10",
+          "signal_type": "expectation",
+          "horizon": "short_term",
+          "status": "example"
+        }
+      ]
+    },
+    {
+      "family": "sentiment",
+      "examples": [
+        {
+          "dataset": "sentiment_news_score",
+          "signal_type": "sentiment",
+          "horizon": "short_term",
+          "status": "example"
+        }
+      ]
+    },
+    {
+      "family": "analyst",
+      "examples": [
+        {
+          "dataset": "analyst_revision_consensus",
+          "signal_type": "expectation_revision",
+          "horizon": "medium_term",
+          "status": "example"
+        }
+      ]
+    },
+    {
+      "family": "fundamental",
+      "examples": [
+        {
+          "dataset": "fundamental_quality_score",
+          "signal_type": "quality",
+          "horizon": "medium_term",
+          "status": "example"
+        }
+      ]
+    },
+    {
+      "family": "price",
+      "examples": [
+        {
+          "dataset": "close_price_momentum_20",
+          "signal_type": "trend",
+          "horizon": "short_term",
+          "status": "example"
+        }
+      ]
+    },
+    {
+      "family": "volume",
+      "examples": [
+        {
+          "dataset": "volume_spike_ratio_5",
+          "signal_type": "liquidity",
+          "horizon": "short_term",
+          "status": "example"
+        }
+      ]
+    }
+  ]
+}

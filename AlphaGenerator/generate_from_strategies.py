@@ -7,6 +7,7 @@ from aiohttp import ClientSession
 from utils.distill_alphas import create_alphas_from_strategy
 from utils.program_alphas import create_code_from_alphas, find_datasets_from_alphas
 from utils.split_alphas import split_alphas_region, split_alphas_neut
+from utils.alpha_store import record_generated_alpha
 import nest_asyncio
 nest_asyncio.apply()
 
@@ -54,6 +55,9 @@ async def process_txt(txt_path, session):
         alphas = split_alphas_neut(alphas)
         with open(base_name + '.alphas.json', 'w') as f:
             json.dump(alphas, f)
+
+    for alpha in alphas:
+        record_generated_alpha(txt_path, alpha, "final_alpha")
     
     return alphas
 

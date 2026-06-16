@@ -2,33 +2,31 @@ import os
 import asyncio
 import pickle
 import random
-from llama_parse import LlamaParse
-from llama_index.llms.groq import Groq
-from aiohttp import ClientSession
-from llama_index.llms.deepinfra import DeepInfraLLM
-import openai
 import json
+from llama_parse import LlamaParse
+from aiohttp import ClientSession
+from utils.llm_client import create_structured_chat_completion
 
-# Initialize LlamaParse and Groq
-LlamaParseAPIKeys = os.environ["LLAMA_PARSE_API_KEYS"].split(",")
-GroqAPIKeys = os.environ["DEEPINFRA_API_KEYS"].split(",")
-ModelName = "microsoft/WizardLM-2-8x22B"
+# Initialize LlamaParse and the model client pool.
+LlamaParseAPIKeys = [
+    key.strip()
+    for key in os.environ.get("LLAMA_PARSE_API_KEYS", "").split(",")
+    if key.strip()
+]
 
-llama_parsers = [
-    LlamaParse(api_key=k, result_type="markdown") for k in LlamaParseAPIKeys
-]
-llms = [
-    openai.OpenAI(
-        base_url="https://api.deepinfra.com/v1/openai",
-        api_key=k,
-    )
-    for k in GroqAPIKeys
-]
+llama_parsers = [LlamaParse(api_key=k, result_type="markdown") for k in LlamaParseAPIKeys]
 
 
 def generate_distill_prompt(contents, max_tokens=50000):
+    extracted_texts = []
+    for content in contents:
+        if isinstance(content, dict):
+            extracted_texts.append(content.get("text", ""))
+        else:
+            extracted_texts.append(getattr(content, "text", ""))
+
     truncated_contents = truncate_contents(
-        [content.text for content in contents], max_tokens - 1000
+        extracted_texts, max_tokens - 1000
     )  # Reserve tokens for the prompt
 
     prompt = f"""
@@ -64,19 +62,17 @@ Please write the JSON list ONLY below:
 
 
 def create_alphas_from_paper(content):
-    res = random.choice(llms).chat.completions.create(
+    parsed = create_structured_chat_completion(
         messages=[{"role": "user", "content": generate_distill_prompt(content)}],
-        model="microsoft/WizardLM-2-8x22B",
+        expected="list",
         response_format={"type": "json_object"},
         tool_choice="auto",
         temperature=0.3,
         max_tokens=5000,
     )
-    json_text = res.choices[0].message.content
-    substring = json_text[json_text.find("[") : json_text.rfind("]") + 1]
     print("Alphas identified")
-    print(substring)
-    return json.loads(substring, strict=False)
+    print(parsed)
+    return parsed if isinstance(parsed, list) else []
 
 
 def create_alphas_from_strategy(txtpath):
